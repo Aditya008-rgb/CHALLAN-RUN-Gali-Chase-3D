@@ -1,0 +1,636 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>GTA: BHARAT — GALI CHASE 3D</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111;font-family:Arial,sans-serif;color:white}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5}
+.panel{background:rgba(10,15,20,.78);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:10px 14px;backdrop-filter:blur(5px)}
+#top{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+#stats{display:flex;gap:8px;flex-wrap:wrap}
+.stat{font-size:13px;font-weight:bold}
+.stat span{color:#ffd34d}
+#right{display:flex;gap:8px;align-items:flex-start}
+#wanted{color:#ffcf33;letter-spacing:3px;font-size:19px}
+#powerText{color:#72ffb0;font-size:12px;margin-top:5px}
+#bottom{position:absolute;bottom:14px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:flex-end}
+#hint{font-size:12px;color:#ddd;max-width:55%;line-height:1.5}
+#phoneBtn{pointer-events:auto;border:2px solid #61d9ff;background:#102d42;color:white;border-radius:15px;padding:12px 16px;font-weight:bold}
+#phone{display:none;position:absolute;right:14px;bottom:76px;width:220px;pointer-events:auto}
+#phone h3{margin:0 0 10px;color:#69ddff}
+.phoneOption{width:100%;margin:4px 0;padding:10px;border:1px solid #456;background:#182d3d;color:white;border-radius:8px;text-align:left}
+#overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,rgba(5,12,20,.88),rgba(30,15,5,.82));padding:20px}
+#dialog{max-width:520px;width:100%;text-align:center;background:rgba(12,20,28,.96);border:1px solid #e4a83d;border-radius:20px;padding:25px;box-shadow:0 0 40px #000}
+#dialog h1{font-size:clamp(25px,6vw,42px);margin:0 0 8px;color:#ffcf55}
+#dialog p{color:#ddd;line-height:1.5}
+.bigbtn{border:0;border-radius:10px;background:#ffb52e;color:#211500;font-weight:bold;padding:14px 28px;font-size:17px;margin-top:10px}
+.small{font-size:12px;color:#aaa}
+#message{position:absolute;top:27%;left:50%;transform:translateX(-50%);font-size:24px;font-weight:bold;color:#fff;text-shadow:0 3px 8px #000;text-align:center;white-space:nowrap}
+@media(max-width:600px){#top{top:7px;left:7px;right:7px}.panel{padding:8px}.stat{font-size:11px}#hint{font-size:10px}#phoneBtn{padding:10px;font-size:12px}#right{display:block;text-align:right}}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="top">
+    <div id="stats" class="panel">
+      <div class="stat">SCORE <span id="score">0</span></div>
+      <div class="stat">₹ <span id="cash">0</span></div>
+      <div class="stat">DIST <span id="distance">0</span>m</div>
+      <div class="stat">BEST <span id="best">0</span></div>
+    </div>
+    <div id="right" class="panel">
+      <div>
+        <div class="stat">WANTED <span id="wanted">☆☆☆☆☆</span></div>
+        <div id="powerText"></div>
+      </div>
+    </div>
+  </div>
+  <div id="message"></div>
+  <div id="bottom">
+    <div id="hint">A / D or ← / → : Move<br>W / ↑ / SPACE : Jump &nbsp; S / ↓ : Slide<br>P : Jugaad phone</div>
+    <button id="phoneBtn">📱 JUGAAD [P]</button>
+  </div>
+  <div id="phone" class="panel">
+    <h3>📱 Jugaad Phone</h3>
+    <button class="phoneOption" id="boostBtn">☕ Chai Boost</button>
+    <button class="phoneOption" id="magnetBtn">🧲 Jugaad Magnet</button>
+    <button class="phoneOption" id="cashBtn">💸 2x Cash</button>
+    <button class="phoneOption" id="tharBtn">🚙 Thar 4x4 Mode</button>
+    <button class="phoneOption" id="closePhone">Close phone</button>
+    <div class="small">Power-ups activate for a limited time.</div>
+  </div>
+</div>
+
+<div id="overlay">
+  <div id="dialog">
+    <h1>GTA: BHARAT</h1>
+    <h2>🇮🇳 GALI CHASE 3D</h2>
+    <p>Welcome to Aam Nagar! Escape the traffic police, dodge street obstacles, collect rupees and become the legend of the gali.</p>
+    <p><b>Controls</b><br>Move: A/D or Arrow keys<br>Jump: W / Up / Space<br>Slide: S / Down<br>Jugaad Phone: P</p>
+    <button class="bigbtn" id="startBtn">START CHASE</button>
+    <p class="small">Three.js r128 · Endless street runner</p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+const $ = id => document.getElementById(id);
+const clamp = (v,min,max) => Math.max(min,Math.min(max,v));
+const rand = (a,b) => a + Math.random()*(b-a);
+const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+
+let scene,camera,renderer,clock;
+let player,police;
+let running=false,gameOver=false,animationId=0;
+let lane=1,targetX=0,playerY=0,verticalVelocity=0;
+let sliding=0,slideCooldown=0;
+let speed=23,distance=0,score=0,cash=0,best=0;
+let spawnTimer=0,coinTimer=0,sceneryTimer=0;
+let chaserGap=13,wanted=0;
+let objects=[],scenery=[];
+let powers={chai:0,magnet:0,double:0,thar:0};
+let phoneOpen=false;
+let lastTime=0;
+let playerHitCooldown=0;
+
+const laneX=[-3,0,3];
+const roadWidth=11;
+
+function showMessage(text){
+  $("message").textContent=text;
+  clearTimeout(showMessage.timer);
+  showMessage.timer=setTimeout(()=>{$("message").textContent="";},1300);
+}
+function updateHUD(){
+  $("score").textContent=Math.floor(score);
+  $("cash").textContent=cash;
+  $("distance").textContent=Math.floor(distance);
+  $("best").textContent=best;
+  $("wanted").textContent="★".repeat(wanted)+"☆".repeat(5-wanted);
+  const active=[];
+  if(powers.chai>0)active.push("☕ Chai "+Math.ceil(powers.chai)+"s");
+  if(powers.magnet>0)active.push("🧲 Magnet "+Math.ceil(powers.magnet)+"s");
+  if(powers.double>0)active.push("2x Cash "+Math.ceil(powers.double)+"s");
+  if(powers.thar>0)active.push("🚙 Thar "+Math.ceil(powers.thar)+"s");
+  $("powerText").textContent=active.join("  ");
+}
+function makeMat(color,roughness=.8){
+  return new THREE.MeshStandardMaterial({color:color,roughness:roughness});
+}
+function box(parent,w,h,d,color,x,y,z,mat){
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat||makeMat(color));
+  mesh.position.set(x,y,z);
+  parent.add(mesh);
+  return mesh;
+}
+function cylinder(parent,r1,r2,h,color,x,y,z,segments=12){
+  const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,segments),makeMat(color));
+  mesh.position.set(x,y,z);
+  parent.add(mesh);
+  return mesh;
+}
+function makeCar(color=0xd52b22){
+  const g=new THREE.Group();
+  box(g,1.65,.75,3.0,color,0,.8,0);
+  box(g,1.35,.65,1.45,0x8fd7e8,0,1.42,-.15);
+  box(g,.18,.23,.12,0xffffff,-.58,.9,-1.53);
+  box(g,.18,.23,.12,0xffffff,.58,.9,-1.53);
+  box(g,.2,.25,.12,0xff3322,-.58,.9,1.53);
+  box(g,.2,.25,.12,0xff3322,.58,.9,1.53);
+  for(const x of [-.85,.85]){
+    for(const z of [-.95,.95]){
+      const wheel=cylinder(g,.36,.36,.2,0x171717,x,.45,z,12);
+      wheel.rotation.z=Math.PI/2;
+    }
+  }
+  return g;
+}
+function makePlayer(){
+  const g=new THREE.Group();
+  box(g,.8,1.1,.55,0x168bd2,0,1.05,0);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.35,16,12),makeMat(0xd79a66));
+  head.position.set(0,1.85,0);g.add(head);
+  box(g,.9,.2,.6,0x292929,0,2.13,0);
+  box(g,.12,.5,.12,0x222222,-.25,.35,0);
+  box(g,.12,.5,.12,0x222222,.25,.35,0);
+  box(g,.18,.75,.16,0xd79a66,-.53,1.15,0);
+  box(g,.18,.75,.16,0xd79a66,.53,1.15,0);
+  return g;
+}
+function makePolice(){
+  const g=new THREE.Group();
+  const car=makeCar(0x202c46);
+  g.add(car);
+  box(g,.35,.16,.25,0xff2222,-.3,1.95,-.1);
+  box(g,.35,.16,.25,0x2288ff,.3,1.95,-.1);
+  const officer=new THREE.Group();
+  box(officer,.45,.75,.4,0x172b55,0,1.5,0);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.25,12,10),makeMat(0xd49b72));
+  head.position.y=2.05;officer.add(head);
+  g.add(officer);
+  return g;
+}
+function makeRoad(){
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,500),makeMat(0x55514a));
+  ground.rotation.x=-Math.PI/2;
+  ground.position.set(0,-.08,-170);
+  scene.add(ground);
+  const road=new THREE.Mesh(new THREE.PlaneGeometry(roadWidth,500),makeMat(0x333638));
+  road.rotation.x=-Math.PI/2;
+  road.position.set(0,0,-170);
+  scene.add(road);
+  for(let x of [-1.5,1.5]){
+    const line=new THREE.Mesh(new THREE.PlaneGeometry(.09,500),makeMat(0xe6d8a8));
+    line.rotation.x=-Math.PI/2;
+    line.position.set(x,.012,-170);
+    scene.add(line);
+  }
+  for(let side of [-1,1]){
+    const curb=new THREE.Mesh(new THREE.BoxGeometry(.5,.25,500),makeMat(0xc5b69a));
+    curb.position.set(side*5.8,.08,-170);
+    scene.add(curb);
+  }
+}
+function makeSign(text,color=0xffd34f){
+  const canvas=document.createElement("canvas");
+  canvas.width=512;canvas.height=128;
+  const ctx=canvas.getContext("2d");
+  ctx.fillStyle="#a82b1c";ctx.fillRect(0,0,512,128);
+  ctx.strokeStyle="#ffdc73";ctx.lineWidth=8;ctx.strokeRect(5,5,502,118);
+  ctx.fillStyle="#fff4c7";ctx.font="bold 48px Arial";
+  ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillText(text,256,64);
+  const texture=new THREE.CanvasTexture(canvas);
+  const material=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide});
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(5,1.25),material);
+  return sign;
+}
+function makeBuilding(side,z){
+  const g=new THREE.Group();
+  const h=rand(5,12),w=rand(4,7),d=rand(5,9);
+  box(g,w,h,d,pick([0xd5a16d,0xc58b62,0xb8a078,0x9f9c83,0xe0c59b]),0,h/2,0);
+  for(let y=1.5;y<h-1;y+=1.8){
+    for(let x=-w/2+1;x<w/2-.4;x+=1.5){
+      box(g,.65,.85,.08,0x3d5d69,x,y,d/2+.05);
+    }
+  }
+  if(Math.random()<.6){
+    const sign=makeSign(pick(["AAM NAGAR","CHAI POINT","NAMASTE","DESI MART","AUTO STAND"]));
+    sign.position.set(0,h*.7,d/2+.1);
+    g.add(sign);
+  }
+  g.position.set(side*rand(9,13),0,z);
+  scene.add(g);scenery.push(g);
+}
+function addScenery(){
+  for(let side of [-1,1]){
+    makeBuilding(side,-rand(65,115));
+  }
+}
+function addTree(side,z){
+  const g=new THREE.Group();
+  cylinder(g,.2,.28,1.7,0x76502c,0,.85,0);
+  const crown=new THREE.Mesh(new THREE.SphereGeometry(1.1,12,10),makeMat(0x277b39));
+  crown.position.y=2.1;g.add(crown);
+  g.position.set(side*rand(7,10),0,z);
+  scene.add(g);scenery.push(g);
+}
+function addObstacle(type,laneIndex,z){
+  const g=new THREE.Group();
+  if(type==="barricade"){
+    box(g,2.2,.65,.35,0xe8b52d,0,.55,0);
+    for(let x=-.75;x<=.75;x+=.75)box(g,.25,.72,.4,0xd32e24,x,.56,-.03);
+    box(g,.2,.5,.2,0xeeeeee,-.9,.9,0);
+    box(g,.2,.5,.2,0xeeeeee,.9,.9,0);
+  }else if(type==="cow"){
+    const body=box(g,1.25,.85,.7,0xe8e0c9,0,.85,0);
+    const head=new THREE.Mesh(new THREE.SphereGeometry(.35,12,10),makeMat(0xe6ddc7));
+    head.position.set(.6,1.1,-.1);g.add(head);
+    box(g,.12,.6,.13,0x40382e,-.4,.3,-.2);
+    box(g,.12,.6,.13,0x40382e,.4,.3,-.2);
+    box(g,.1,.35,.1,0x40382e,.7,1.45,-.1);
+  }else if(type==="banner"){
+    box(g,2.5,.18,.2,0x8760ae,0,2,0);
+    box(g,.14,2,.14,0x777777,-1.15,1,0);
+    box(g,.14,2,.14,0x777777,1.15,1,0);
+    box(g,1.2,.35,.08,0xf5d34b,0,2,0);
+  }else if(type==="auto"){
+    const a=makeCar(0x159b60);
+    a.scale.set(.85,.8,.9);g.add(a);
+  }else if(type==="bus"){
+    box(g,2.5,2.7,4,0xe7b72d,0,1.4,0);
+    box(g,2.2,.8,.08,0x91d9ed,0,2,-2.05);
+    for(let x of [-.8,.8]){
+      for(let z of [-1.4,1.4]){
+        const wheel=cylinder(g,.4,.4,.18,0x181818,x,.45,z,12);
+        wheel.rotation.z=Math.PI/2;
+      }
+    }
+  }
+  g.position.set(laneX[laneIndex],0,z);
+  scene.add(g);
+  objects.push({mesh:g,type,kind:"obstacle",passed:false});
+}
+function addCollectible(type,laneIndex,z){
+  const g=new THREE.Group();
+  if(type==="coin"){
+    const coin=new THREE.Mesh(new THREE.TorusGeometry(.38,.13,8,18),makeMat(0xffc928,.35));
+    coin.position.y=1.3;g.add(coin);
+    const core=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.08,16),makeMat(0xffe37c));
+    core.rotation.x=Math.PI/2;core.position.y=1.3;g.add(core);
+  }else{
+    box(g,.75,.6,.5,0x8b572a,0,1.2,0);
+    box(g,.55,.4,.52,0xc68c43,0,1.25,-.02);
+    box(g,.18,.12,.54,0xffd45b,0,1.2,-.03);
+  }
+  g.position.set(laneX[laneIndex],0,z);
+  scene.add(g);
+  objects.push({mesh:g,type,kind:"collectible",passed:false});
+}
+function addPowerup(type,laneIndex,z){
+  const colors={chai:0xff8c32,magnet:0x33b8ff,thar:0x45d46c,double:0xe9d52c};
+  const g=new THREE.Group();
+  const orb=new THREE.Mesh(new THREE.SphereGeometry(.55,14,12),new THREE.MeshStandardMaterial({color:colors[type],emissive:colors[type],emissiveIntensity:.35}));
+  orb.position.y=1.35;g.add(orb);
+  g.position.set(laneX[laneIndex],0,z);
+  scene.add(g);
+  objects.push({mesh:g,type,kind:"power",passed:false});
+}
+function spawnWave(){
+  const z=-95;
+  const types=["barricade","cow","banner","auto","bus"];
+  const first=Math.floor(Math.random()*3);
+  addObstacle(pick(types),first,z);
+  if(Math.random()<.35){
+    let second=(first+1+Math.floor(Math.random()*2))%3;
+    addObstacle(pick(types),second,z-rand(0,5));
+  }
+  if(Math.random()<.7)addCollectible("coin",Math.floor(Math.random()*3),z-rand(8,18));
+  if(Math.random()<.12)addCollectible("briefcase",Math.floor(Math.random()*3),z-22);
+  if(Math.random()<.12)addPowerup(pick(["chai","magnet","thar","double"]),Math.floor(Math.random()*3),z-30);
+}
+function removeObject(obj){
+  scene.remove(obj.mesh);
+  const i=objects.indexOf(obj);
+  if(i>=0)objects.splice(i,1);
+}
+function clearWorldObjects(){
+  for(const o of objects)scene.remove(o.mesh);
+  objects.length=0;
+  for(const s of scenery)scene.remove(s);
+  scenery.length=0;
+}
+function init3D(){
+  try{
+    if(typeof THREE==="undefined")throw new Error("Three.js could not load. Check your internet connection.");
+    scene=new THREE.Scene();
+    scene.background=new THREE.Color(0x8cc8e8);
+    scene.fog=new THREE.Fog(0x8cc8e8,45,170);
+    camera=new THREE.PerspectiveCamera(65,window.innerWidth/window.innerHeight,.1,350);
+    camera.position.set(0,7,13);
+    camera.lookAt(0,1,-12);
+    renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.7));
+    renderer.setSize(window.innerWidth,window.innerHeight);
+    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    document.body.insertBefore(renderer.domElement,document.body.firstChild);
+    renderer.domElement.style.position="fixed";
+    renderer.domElement.style.inset="0";
+    renderer.domElement.style.zIndex="0";
+    const hemi=new THREE.HemisphereLight(0xffffff,0x67513b,1.15);
+    scene.add(hemi);
+    const sun=new THREE.DirectionalLight(0xffffff,1.05);
+    sun.position.set(-12,25,15);sun.castShadow=true;
+    scene.add(sun);
+    makeRoad();
+    player=makePlayer();player.position.set(0,0,0);scene.add(player);
+    police=makePolice();police.position.set(0,0,13);scene.add(police);
+    for(let i=0;i<12;i++)addScenery();
+    clock=new THREE.Clock();
+    window.addEventListener("resize",onResize);
+    renderer.domElement.addEventListener("webglcontextlost",function(e){
+      e.preventDefault();
+      stopGame("Graphics context lost. Please refresh the page.");
+    });
+    return true;
+  }catch(err){
+    console.error("Game initialization error:",err);
+    showError("Unable to start 3D game: "+err.message);
+    return false;
+  }
+}
+function onResize(){
+  if(!renderer||!camera)return;
+  try{
+    const w=Math.max(1,window.innerWidth),h=Math.max(1,window.innerHeight);
+    camera.aspect=w/h;camera.updateProjectionMatrix();
+    renderer.setSize(w,h);
+  }catch(e){console.error("Resize error:",e);}
+}
+function showError(msg){
+  $("overlay").style.display="flex";
+  $("dialog").innerHTML="<h1>GAME ERROR</h1><p>"+String(msg).replace(/[<>&]/g,"")+"</p><p>Check your browser console and internet connection, then refresh.</p>";
+}
+function resetGame(){
+  clearWorldObjects();
+  lane=1;targetX=0;playerY=0;verticalVelocity=0;
+  sliding=0;slideCooldown=0;speed=23;distance=0;score=0;cash=0;
+  spawnTimer=1.2;coinTimer=1;sceneryTimer=0;
+  chaserGap=13;wanted=0;playerHitCooldown=0;
+  powers={chai:0,magnet:0,double:0,thar:0};
+  player.position.set(0,0,0);
+  player.scale.set(1,1,1);
+  police.position.set(0,0,13);
+  for(let i=0;i<12;i++)addScenery();
+  updateHUD();
+}
+function startGame(){
+  try{
+    if(!renderer&&!init3D())return;
+    if(animationId){cancelAnimationFrame(animationId);animationId=0;}
+    resetGame();
+    running=true;gameOver=false;
+    $("overlay").style.display="none";
+    $("phone").style.display="none";
+    phoneOpen=false;
+    clock.getDelta();
+    lastTime=performance.now();
+    animationId=requestAnimationFrame(gameLoop);
+  }catch(e){
+    console.error("Start error:",e);
+    showError(e.message);
+  }
+}
+function endGame(){
+  if(gameOver)return;
+  gameOver=true;running=false;
+  best=Math.max(best,Math.floor(score));
+  try{localStorage.setItem("galiChaseBest",String(best));}catch(e){}
+  $("overlay").style.display="flex";
+  $("dialog").innerHTML=
+    "<h1>CHASE OVER!</h1>"+
+    "<h2>🏁 Aam Nagar Run Complete</h2>"+
+    "<p>Score: <b>"+Math.floor(score)+"</b><br>Cash collected: <b>₹"+cash+"</b><br>Distance: <b>"+Math.floor(distance)+"m</b><br>Best score: <b>"+best+"</b></p>"+
+    "<button class='bigbtn' id='restartBtn'>PLAY AGAIN</button>"+
+    "<p class='small'>The streets of Aam Nagar are waiting...</p>";
+  $("restartBtn").addEventListener("click",startGame);
+}
+function stopGame(message){
+  running=false;
+  if(animationId)cancelAnimationFrame(animationId);
+  animationId=0;
+  showError(message);
+}
+function moveLane(dir){
+  if(!running||gameOver)return;
+  lane=clamp(lane+dir,0,2);
+  targetX=laneX[lane];
+}
+function jump(){
+  if(!running||playerY>.03||sliding>0)return;
+  verticalVelocity=10.5;
+}
+function slide(){
+  if(!running||sliding>0||slideCooldown>0)return;
+  sliding=.8;slideCooldown=.95;
+}
+function activatePower(type){
+  if(!running)return;
+  if(type==="chai")powers.chai=9;
+  if(type==="magnet")powers.magnet=12;
+  if(type==="double")powers.double=15;
+  if(type==="thar")powers.thar=8;
+  $("phone").style.display="none";phoneOpen=false;
+  showMessage(({chai:"☕ CHAI BOOST!",magnet:"🧲 JUGAAD MAGNET!",double:"💸 DOUBLE CASH!",thar:"🚙 THAR 4x4 MODE!"})[type]);
+  updateHUD();
+}
+function togglePhone(){
+  if(!running)return;
+  phoneOpen=!phoneOpen;
+  $("phone").style.display=phoneOpen?"block":"none";
+}
+function updatePlayer(dt){
+  player.position.x+=(targetX-player.position.x)*Math.min(1,dt*12);
+  verticalVelocity-=25*dt;
+  playerY+=verticalVelocity*dt;
+  if(playerY<0){playerY=0;verticalVelocity=0;}
+  player.position.y=playerY;
+  if(sliding>0)sliding=Math.max(0,sliding-dt);
+  if(slideCooldown>0)slideCooldown=Math.max(0,slideCooldown-dt);
+  player.scale.y=sliding>0?.55:1;
+  player.position.y=playerY+(sliding>0?-.3:0);
+  player.rotation.z=clamp((targetX-player.position.x)*-.04,-.12,.12);
+}
+function updatePowers(dt){
+  for(const key of Object.keys(powers))powers[key]=Math.max(0,powers[key]-dt);
+  if(powers.chai>0)speed=30;
+  else speed=23+Math.min(13,distance*.012);
+  updateHUD();
+}
+function collision(obj){
+  const dx=Math.abs(player.position.x-obj.mesh.position.x);
+  const dz=Math.abs(obj.mesh.position.z);
+  if(dx>1.15||dz>1.45)return false;
+  if(obj.kind==="obstacle"){
+    if(powers.thar>0){
+      score+=30;showMessage("THAR POWER!");
+      removeObject(obj);return true;
+    }
+    if(obj.type==="banner"&&sliding>0)return true;
+    if((obj.type==="cow"||obj.type==="barricade")&&playerY>1.15)return true;
+    if(obj.type==="banner"&&playerY>2.3)return true;
+    if(playerHitCooldown>0)return true;
+    playerHitCooldown=1.2;
+    wanted=clamp(wanted+1,0,5);
+    chaserGap=Math.max(2,chaserGap-2);
+    score=Math.max(0,score-30);
+    showMessage("WATCH OUT! -30 SCORE");
+    removeObject(obj);
+    if(wanted>=5)endGame();
+    return true;
+  }
+  if(obj.kind==="collectible"){
+    if(obj.type==="coin"){cash+=powers.double>0?2:1;score+=10;}
+    else{cash+=powers.double>0?100:50;score+=100;showMessage("BRIEFCASE +₹50!");}
+    removeObject(obj);return true;
+  }
+  if(obj.kind==="power"){
+    activatePower(obj.type);removeObject(obj);return true;
+  }
+  return false;
+}
+function updateObjects(dt){
+  const move=speed*dt;
+  for(let i=objects.length-1;i>=0;i--){
+    const o=objects[i];
+    o.mesh.position.z+=move;
+    o.mesh.rotation.y+=dt*(o.kind==="collectible"?2:0);
+    if(o.kind==="collectible"&&powers.magnet>0){
+      const dx=player.position.x-o.mesh.position.x;
+      if(Math.abs(dx)<6&&Math.abs(o.mesh.position.z)<18){
+        o.mesh.position.x+=dx*Math.min(1,dt*5);
+      }
+    }
+    if(Math.abs(o.mesh.position.z)<2.5)collision(o);
+    if(o.mesh.position.z>18)removeObject(o);
+  }
+}
+function updateScenery(dt){
+  for(let i=scenery.length-1;i>=0;i--){
+    const s=scenery[i];
+    s.position.z+=speed*dt;
+    if(s.position.z>25){
+      scene.remove(s);scenery.splice(i,1);
+    }
+  }
+  sceneryTimer-=dt;
+  if(sceneryTimer<=0){
+    addScenery();
+    if(Math.random()<.45)addTree(Math.random()<.5?-1:1,-rand(70,110));
+    sceneryTimer=.7;
+  }
+}
+function updatePolice(dt){
+  chaserGap=clamp(chaserGap+(powers.chai>0?dt*1.5:dt*.12),2,16);
+  police.position.z=player.position.z+chaserGap;
+  police.position.x+=(player.position.x-police.position.x)*Math.min(1,dt*3);
+  police.rotation.y=Math.sin(distance*.05)*.04;
+  if(chaserGap<3){
+    endGame();
+  }
+}
+function updateGame(dt){
+  if(!running)return;
+  dt=Math.min(dt,.05);
+  distance+=speed*dt*.55;
+  score+=dt*speed*.35;
+  playerHitCooldown=Math.max(0,playerHitCooldown-dt);
+  updatePowers(dt);
+  updatePlayer(dt);
+  updateObjects(dt);
+  updateScenery(dt);
+  updatePolice(dt);
+  spawnTimer-=dt;
+  if(spawnTimer<=0){
+    spawnWave();
+    spawnTimer=rand(.95,1.35);
+  }
+  if(distance>0&&Math.floor(distance)%500===0&&wanted<5){
+    // Wanted level rises gradually through collisions, not a blocking loop.
+  }
+  updateHUD();
+}
+function gameLoop(now){
+  animationId=0;
+  try{
+    const dt=Math.min(.05,Math.max(0,(now-lastTime)/1000));
+    lastTime=now;
+    if(running)updateGame(dt);
+    if(renderer&&scene&&camera)renderer.render(scene,camera);
+    animationId=requestAnimationFrame(gameLoop);
+  }catch(e){
+    console.error("Animation loop error:",e);
+    stopGame("A game error occurred: "+e.message);
+  }
+}
+function keyDown(e){
+  const k=e.key.toLowerCase();
+  if(["arrowleft","arrowright","arrowup","arrowdown"," "].includes(k))e.preventDefault();
+  if(k==="a"||k==="arrowleft")moveLane(-1);
+  if(k==="d"||k==="arrowright")moveLane(1);
+  if(k==="w"||k==="arrowup"||k===" ")jump();
+  if(k==="s"||k==="arrowdown")slide();
+  if(k==="p")togglePhone();
+  if(k==="escape"&&phoneOpen)togglePhone();
+}
+let touchStartX=0,touchStartY=0;
+function touchStart(e){
+  const t=e.changedTouches[0];
+  touchStartX=t.clientX;touchStartY=t.clientY;
+}
+function touchEnd(e){
+  const t=e.changedTouches[0];
+  const dx=t.clientX-touchStartX,dy=t.clientY-touchStartY;
+  if(Math.abs(dx)>35&&Math.abs(dx)>Math.abs(dy))moveLane(dx>0?1:-1);
+  else if(Math.abs(dy)>35){if(dy<0)jump();else slide();}
+}
+function bindUI(){
+  $("startBtn").addEventListener("click",startGame);
+  $("phoneBtn").addEventListener("click",togglePhone);
+  $("closePhone").addEventListener("click",togglePhone);
+  $("boostBtn").addEventListener("click",()=>activatePower("chai"));
+  $("magnetBtn").addEventListener("click",()=>activatePower("magnet"));
+  $("cashBtn").addEventListener("click",()=>activatePower("double"));
+  $("tharBtn").addEventListener("click",()=>activatePower("thar"));
+  window.addEventListener("keydown",keyDown,{passive:false});
+  window.addEventListener("touchstart",touchStart,{passive:true});
+  window.addEventListener("touchend",touchEnd,{passive:true});
+}
+function boot(){
+  try{
+    try{best=Number(localStorage.getItem("galiChaseBest")||0);}catch(e){best=0;}
+    $("best").textContent=best;
+    bindUI();
+    if(!init3D())return;
+    renderer.render(scene,camera);
+  }catch(e){
+    console.error("Boot error:",e);
+    showError(e.message);
+  }
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);
+else boot();
+
+})();
+</script>
+</body>
+</html>
